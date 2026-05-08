@@ -54,7 +54,7 @@ export default function BarcodeScanner({ open, onClose, onScan }: BarcodeScanner
         await scanner.start(
           cameraId,
           {
-            fps: 10,
+            fps: 20,
             qrbox: { width: 250, height: 150 },
             aspectRatio: 1.5,
           },
@@ -126,7 +126,7 @@ export default function BarcodeScanner({ open, onClose, onScan }: BarcodeScanner
 
   return (
     <Dialog open={open} onOpenChange={v => v || handleClose()}>
-      <DialogContent className="max-w-[95vw] rounded-xl p-0 overflow-hidden">
+      <DialogContent className="max-w-[95vw] max-h-[95vh] rounded-xl p-0 overflow-y-auto">
         <DialogHeader className="p-4 pb-0">
           <DialogTitle className="flex items-center gap-2">
             <Camera className="w-5 h-5" />
