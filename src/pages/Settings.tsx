@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, type PaymentMethod, type Category } from '@/lib/db';
+import { db, type PaymentMethod, type Category, type UserAccount } from '@/lib/db';
 import { useState, useEffect, useRef } from 'react';
-import { Settings, Store, CreditCard, Tag, Download, Upload, Plus, Trash2, Edit2, Info, Truck, ArrowDownToLine, ArrowUpFromLine, ChevronRight, Receipt, Palette, HardDrive, Package, Camera, X } from 'lucide-react';
+import { Settings, Store, CreditCard, Tag, Download, Upload, Plus, Trash2, Edit2, Info, Truck, ArrowDownToLine, ArrowUpFromLine, ChevronRight, Receipt, Palette, HardDrive, Package, Camera, X, User } from 'lucide-react';
 import ThemeColorPicker from '@/components/ThemeColorPicker';
 import { setThemeColor } from '@/hooks/use-theme-color';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -12,6 +12,8 @@ import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { toast } from 'sonner';
+import { hashPassword } from '@/lib/db';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { exportBackupData } from '@/components/BackupReminder';
 import { compressImage } from '@/lib/image-utils';
 
@@ -19,6 +21,7 @@ export default function Pengaturan() {
   const storeSettings = useLiveQuery(() => db.storeSettings.toCollection().first());
   const paymentMethods = useLiveQuery(() => db.paymentMethods.toArray());
   const categories = useLiveQuery(() => db.categories.where('isDeleted').equals(0).toArray());
+  const users = useLiveQuery(() => db.users.toArray());
 
   // Store edit
   const [storeDialog, setStoreDialog] = useState(false);
@@ -39,6 +42,12 @@ export default function Pengaturan() {
   const [catIcon, setCatIcon] = useState('📦');
   const [catColor, setCatColor] = useState('#FF6B35');
   const [catEditId, setCatEditId] = useState<number | null>(null);
+
+  const [userDialog, setUserDialog] = useState(false);
+  const [userName, setUserName] = useState('');
+  const [userRole, setUserRole] = useState<'owner' | 'cashier'>('cashier');
+  const [userEditId, setUserEditId] = useState<number | null>(null);
+  const [userPassword, setUserPassword] = useState('');
 
   // Storage info (CR-9)
   const [storageUsage, setStorageUsage] = useState<{ usage: number; quota: number } | null>(null);
@@ -104,6 +113,31 @@ export default function Pengaturan() {
   };
   const deleteCat = async (id: number) => { await db.categories.update(id, { isDeleted: 1, deletedAt: new Date() }); toast.success('Dihapus'); };
 
+  const openUserAdd = () => { setUserEditId(null); setUserName(''); setUserRole('cashier'); setUserPassword(''); setUserDialog(true); };
+  const openUserEdit = (user: UserAccount) => { setUserEditId(user.id ?? null); setUserName(user.name); setUserRole(user.role); setUserPassword(''); setUserDialog(true); };
+  const saveUser = async () => {
+    if (!userName.trim() || (!userEditId && !userPassword.trim())) return;
+    if (userEditId) {
+      await db.users.update(userEditId, { name: userName.trim(), role: userRole });
+    } else {
+      const passwordHash = await hashPassword(userPassword);
+      await db.users.add({ name: userName.trim(), role: userRole, passwordHash, createdAt: new Date() });
+    }
+    setUserDialog(false);
+    toast.success('Akun disimpan');
+  };
+
+  const deleteUser = async (id: number) => {
+    const ownerCount = users?.filter(u => u.role === 'owner').length ?? 0;
+    const user = users?.find(u => u.id === id);
+    if (user?.role === 'owner' && ownerCount <= 1) {
+      toast.error('Minimal harus ada satu owner');
+      return;
+    }
+    await db.users.delete(id);
+    toast.success('Akun dihapus');
+  };
+
   const handleImport = () => {
     const input = document.createElement('input');
     input.type = 'file';
@@ -135,6 +169,7 @@ export default function Pengaturan() {
           transactions: await db.transactions.toArray(),
           transactionItems: await db.transactionItems.toArray(),
           storeSettings: await db.storeSettings.toArray(),
+          users: await db.users.toArray(),
         };
 
         try {
@@ -142,7 +177,7 @@ export default function Pengaturan() {
           await db.categories.clear(); await db.products.clear(); await db.suppliers.clear();
           await db.stockIns.clear(); await db.stockOuts.clear(); await db.hppHistory.clear();
           await db.paymentMethods.clear(); await db.transactions.clear(); await db.transactionItems.clear();
-          await db.storeSettings.clear();
+          await db.storeSettings.clear(); await db.users.clear();
 
           // BulkAdd from file
           if (data.categories?.length) await db.categories.bulkAdd(data.categories);
@@ -154,6 +189,7 @@ export default function Pengaturan() {
           if (data.paymentMethods?.length) await db.paymentMethods.bulkAdd(data.paymentMethods);
           if (data.transactions?.length) await db.transactions.bulkAdd(data.transactions);
           if (data.storeSettings?.length) await db.storeSettings.bulkAdd(data.storeSettings);
+          if (data.users?.length) await db.users.bulkAdd(data.users);
 
           // Handle transactionItems
           if (data.transactionItems?.length) {
@@ -187,7 +223,7 @@ export default function Pengaturan() {
             await db.categories.clear(); await db.products.clear(); await db.suppliers.clear();
             await db.stockIns.clear(); await db.stockOuts.clear(); await db.hppHistory.clear();
             await db.paymentMethods.clear(); await db.transactions.clear(); await db.transactionItems.clear();
-            await db.storeSettings.clear();
+            await db.storeSettings.clear(); await db.users.clear();
 
             if (snapshot.categories.length) await db.categories.bulkAdd(snapshot.categories);
             if (snapshot.products.length) await db.products.bulkAdd(snapshot.products);
@@ -199,6 +235,7 @@ export default function Pengaturan() {
             if (snapshot.transactions.length) await db.transactions.bulkAdd(snapshot.transactions);
             if (snapshot.transactionItems.length) await db.transactionItems.bulkAdd(snapshot.transactionItems);
             if (snapshot.storeSettings.length) await db.storeSettings.bulkAdd(snapshot.storeSettings);
+            if (snapshot.users.length) await db.users.bulkAdd(snapshot.users);
 
             toast.error('Import gagal, data dikembalikan');
           } catch {
@@ -342,6 +379,32 @@ export default function Pengaturan() {
         </CardContent>
       </Card>
 
+      {/* User Accounts */}
+      <Card className="border-0 shadow-sm">
+        <CardHeader className="pb-2">
+          <div className="flex items-center justify-between">
+            <CardTitle className="text-sm flex items-center gap-1.5"><User className="w-4 h-4" /> Akun Pengguna</CardTitle>
+            <Button variant="ghost" size="sm" className="h-7 text-xs gap-1" onClick={openUserAdd}><Plus className="w-3 h-3" />Tambah</Button>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          {users?.length ? users.map(user => (
+            <div key={user.id} className="flex items-center justify-between py-1.5">
+              <div>
+                <p className="text-sm font-medium">{user.name}</p>
+                <p className="text-[10px] text-muted-foreground uppercase">{user.role === 'owner' ? 'Owner' : 'Kasir'}</p>
+              </div>
+              <div className="flex gap-1">
+                <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openUserEdit(user)}><Edit2 className="w-3 h-3" /></Button>
+                <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => deleteUser(user.id!)}><Trash2 className="w-3 h-3" /></Button>
+              </div>
+            </div>
+          )) : (
+            <p className="text-sm text-muted-foreground">Belum ada akun. Tambahkan akun owner terlebih dahulu.</p>
+          )}
+        </CardContent>
+      </Card>
+
       {/* Theme Color */}
       <Card className="border-0 shadow-sm">
         <CardHeader className="pb-2">
@@ -418,6 +481,32 @@ export default function Pengaturan() {
            )}
         </CardContent>
       </Card>
+
+      {/* User Dialog */}
+      <Dialog open={userDialog} onOpenChange={setUserDialog}>
+        <DialogContent className="max-w-[95vw] rounded-xl">
+          <DialogHeader><DialogTitle>{userEditId ? 'Edit' : 'Tambah'} Akun</DialogTitle></DialogHeader>
+          <div className="space-y-4 mt-2">
+            <div className="space-y-1.5"><Label>Nama Akun</Label><Input value={userName} onChange={e => setUserName(e.target.value)} placeholder="Contoh: Kasir 1" className="h-11" /></div>
+            <div className="space-y-1.5">
+              <Label>Peran</Label>
+              <Select value={userRole} onValueChange={value => setUserRole(value as 'owner' | 'cashier')}>
+                <SelectTrigger>
+                  <SelectValue>{userRole === 'owner' ? 'Owner' : 'Kasir'}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="owner">Owner</SelectItem>
+                  <SelectItem value="cashier">Kasir</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            {!userEditId && (
+              <div className="space-y-1.5"><Label>Password</Label><Input type="password" value={userPassword} onChange={e => setUserPassword(e.target.value)} placeholder="Masukkan password" className="h-11" /></div>
+            )}
+            <Button className="w-full h-11" onClick={saveUser} disabled={!userName.trim() || (!userEditId && !userPassword.trim())}>{userEditId ? 'Simpan' : 'Tambah'}</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Store Dialog */}
       <Dialog open={storeDialog} onOpenChange={setStoreDialog}>

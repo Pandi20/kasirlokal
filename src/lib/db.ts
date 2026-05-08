@@ -97,6 +97,7 @@ export interface Transaction {
   remarks?: string;
   openedAt?: Date;
   closedAt?: Date;
+  userId?: number; // ID of the user who created the transaction
 }
 
 export interface TransactionItemRecord {
@@ -127,6 +128,14 @@ export interface StoreSettings {
   deviceId: string;
 }
 
+export interface UserAccount {
+  id?: number;
+  name: string;
+  role: 'owner' | 'cashier';
+  passwordHash: string; // SHA-256 hash of password
+  createdAt: Date;
+}
+
 // === Database ===
 
 class PosDatabase extends Dexie {
@@ -140,6 +149,7 @@ class PosDatabase extends Dexie {
   transactions!: Table<Transaction>;
   transactionItems!: Table<TransactionItemRecord>;
   storeSettings!: Table<StoreSettings>;
+  users!: Table<UserAccount>;
 
   constructor() {
     super('kasirgratisan-db');
@@ -279,12 +289,56 @@ class PosDatabase extends Dexie {
         }
       }
     });
+
+    // Version 6 — Add password to users
+    this.version(6).stores({
+      categories:       '++id, name, isDeleted',
+      products:         '++id, name, &sku, categoryId, barcode, isDeleted',
+      suppliers:        '++id, name, isDeleted',
+      stockIns:         '++id, productId, supplierId, date',
+      stockOuts:        '++id, productId, date',
+      hppHistory:       '++id, productId, date',
+      paymentMethods:   '++id, name, category',
+      transactions:     '++id, date, &receiptNumber, paymentMethodId, status, orderNumber',
+      transactionItems: '++id, transactionId, productId',
+      storeSettings:    '++id',
+      users:            '++id, name, role',
+    }).upgrade(async (tx) => {
+      // Set default password hash for existing users (empty password)
+      const emptyHash = await hashPassword('');
+      await tx.table('users').toCollection().modify((u: any) => {
+        u.passwordHash = emptyHash;
+      });
+    });
+
+    // Version 7 — Add userId to transactions
+    this.version(7).stores({
+      categories:       '++id, name, isDeleted',
+      products:         '++id, name, &sku, categoryId, barcode, isDeleted',
+      suppliers:        '++id, name, isDeleted',
+      stockIns:         '++id, productId, supplierId, date',
+      stockOuts:        '++id, productId, date',
+      hppHistory:       '++id, productId, date',
+      paymentMethods:   '++id, name, category',
+      transactions:     '++id, date, &receiptNumber, paymentMethodId, status, orderNumber, userId',
+      transactionItems: '++id, transactionId, productId',
+      storeSettings:    '++id',
+      users:            '++id, name, role',
+    });
   }
 }
 
 export const db = new PosDatabase();
 
-// Seed default data
+// Utility function to hash passwords using SHA-256
+export async function hashPassword(password: string): Promise<string> {
+  const encoder = new TextEncoder();
+  const data = encoder.encode(password);
+  const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+  const hashArray = Array.from(new Uint8Array(hashBuffer));
+  return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
 export async function seedDefaultData() {
   const categoryCount = await db.categories.count();
   if (categoryCount === 0) {

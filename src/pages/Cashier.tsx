@@ -16,6 +16,7 @@ import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
 import { id as localeId } from 'date-fns/locale';
+import { useAuth } from '@/contexts/AuthContext';
 
 interface CartItem {
   product: Product;
@@ -26,6 +27,7 @@ interface CartItem {
 }
 
 export default function Kasir() {
+  const { currentUser } = useAuth();
   const [search, setSearch] = useState('');
   const [filterCategory, setFilterCategory] = useState<string>('all');
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -212,6 +214,7 @@ export default function Kasir() {
         tableNumber: tableNumber.trim() || undefined,
         remarks: remarks.trim() || undefined,
         openedAt: now,
+        userId: currentUser?.id,
       };
 
       const txId = await db.transactions.add(txData);
@@ -388,6 +391,7 @@ export default function Kasir() {
         customerName: customerName.trim() || undefined,
         tableNumber: tableNumber.trim() || undefined,
         remarks: remarks.trim() || undefined,
+        userId: currentUser?.id,
       };
 
       const txId = await db.transactions.add(txData);
@@ -1147,6 +1151,7 @@ export default function Kasir() {
           items={lastTxItems}
           storeSettings={storeSettings}
           paymentMethodName={paymentMethods?.find(pm => pm.id === lastTransaction.paymentMethodId)?.name || 'Tunai'}
+          userName={currentUser?.name || 'Unknown'}
         />
       )}
 

@@ -15,9 +15,10 @@ interface ReceiptProps {
   items: TransactionItemRecord[];
   storeSettings: StoreSettings | undefined;
   paymentMethodName: string;
+  userName: string;
 }
 
-export default function Receipt({ open, onClose, transaction, items, storeSettings, paymentMethodName }: ReceiptProps) {
+export default function Receipt({ open, onClose, transaction, items, storeSettings, paymentMethodName, userName }: ReceiptProps) {
   const receiptRef = useRef<HTMLDivElement>(null);
   const [generating, setGenerating] = useState(false);
 
@@ -108,6 +109,7 @@ export default function Receipt({ open, onClose, transaction, items, storeSettin
       lines.push('--------------------------------\n');
       lines.push(`No: ${transaction.receiptNumber}\n`);
       lines.push(`${format(new Date(transaction.date), 'dd/MM/yyyy HH:mm')}\n`);
+      lines.push(`Kasir: ${userName}\n`);
       lines.push('--------------------------------\n');
       
       lines.push('\x1B\x61\x00'); // Left align
@@ -176,6 +178,9 @@ export default function Receipt({ open, onClose, transaction, items, storeSettin
           <div className="flex justify-between text-[10px] mb-1">
             <span>{format(new Date(transaction.date), 'dd/MM/yyyy HH:mm', { locale: id })}</span>
             <span>{paymentMethodName}</span>
+          </div>
+          <div className="flex justify-between text-[10px] mb-1">
+            <span>Kasir: {userName}</span>
           </div>
 
           <div className="border-t border-dashed border-gray-400 my-2" />

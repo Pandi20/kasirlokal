@@ -17,6 +17,8 @@ import StockOutPage from "./pages/StockOut";
 import TransactionHistory from "./pages/TransactionHistory";
 import StockReport from "./pages/StockReport";
 import NotFound from "./pages/NotFound";
+import { AuthProvider } from '@/contexts/AuthContext';
+import RequireOwner from '@/components/RequireOwner';
 
 const queryClient = new QueryClient();
 
@@ -30,23 +32,25 @@ const App = () => {
       <TooltipProvider>
         <Toaster />
         <Sonner />
-        <BrowserRouter>
-          <Routes>
-            <Route element={<AppLayout />}>
-              <Route path="/" element={<Dashboard />} />
-              <Route path="/cashier" element={<Cashier />} />
-              <Route path="/products" element={<Products />} />
-              <Route path="/reports" element={<Reports />} />
-              <Route path="/settings" element={<Settings />} />
-              <Route path="/supplier" element={<SupplierPage />} />
-              <Route path="/stock-in" element={<StockInPage />} />
-              <Route path="/stock-out" element={<StockOutPage />} />
-              <Route path="/history" element={<TransactionHistory />} />
-              <Route path="/stock-report" element={<StockReport />} />
-            </Route>
-            <Route path="*" element={<NotFound />} />
-          </Routes>
-        </BrowserRouter>
+        <AuthProvider>
+          <BrowserRouter>
+            <Routes>
+              <Route element={<AppLayout />}>
+                <Route path="/" element={<Dashboard />} />
+                <Route path="/cashier" element={<Cashier />} />
+                <Route path="/products" element={<Products />} />
+                <Route path="/reports" element={<Reports />} />
+                <Route path="/settings" element={<RequireOwner><Settings /></RequireOwner>} />
+                <Route path="/supplier" element={<SupplierPage />} />
+                <Route path="/stock-in" element={<StockInPage />} />
+                <Route path="/stock-out" element={<StockOutPage />} />
+                <Route path="/history" element={<TransactionHistory />} />
+                <Route path="/stock-report" element={<StockReport />} />
+              </Route>
+              <Route path="*" element={<NotFound />} />
+            </Routes>
+          </BrowserRouter>
+        </AuthProvider>
       </TooltipProvider>
     </QueryClientProvider>
   );

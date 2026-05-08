@@ -1,8 +1,9 @@
 import { Home, Package, BarChart3, Settings, ShoppingCart } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
 import { cn } from '@/lib/utils';
+import { useAuth } from '@/contexts/AuthContext';
 
-const navItems = [
+const baseNavItems = [
   { to: '/', icon: Home, label: 'Beranda' },
   { to: '/products', icon: Package, label: 'Produk' },
   { to: '/cashier', icon: ShoppingCart, label: 'Kasir', isCta: true },
@@ -11,6 +12,11 @@ const navItems = [
 ];
 
 export default function BottomNav() {
+  const { currentUser } = useAuth();
+  const navItems = currentUser?.role === 'owner'
+    ? baseNavItems
+    : baseNavItems.filter(item => item.to !== '/settings');
+
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-50 border-t border-border bg-card/95 backdrop-blur-lg pb-[env(safe-area-inset-bottom)]">
       <div className="flex items-end justify-around h-16 max-w-lg md:max-w-6xl mx-auto px-2 md:px-4">

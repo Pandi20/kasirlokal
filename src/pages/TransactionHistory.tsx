@@ -3,7 +3,7 @@ import { db, type Transaction, type TransactionItemRecord } from '@/lib/db';
 import { useState, useEffect } from 'react';
 import { format, startOfDay, endOfDay } from 'date-fns';
 import { id as localeId } from 'date-fns/locale';
-import { ArrowLeft, Search, Receipt as ReceiptIcon, Calendar, ChevronRight, ShoppingBag, CalendarIcon, X, Trash2, ShoppingCart } from 'lucide-react';
+import { ArrowLeft, Search, Receipt as ReceiptIcon, Calendar, ChevronRight, ShoppingBag, CalendarIcon, X, ShoppingCart } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -27,8 +27,6 @@ export default function TransactionHistory() {
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [dateFrom, setDateFrom] = useState<Date | undefined>(undefined);
   const [dateTo, setDateTo] = useState<Date | undefined>(undefined);
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [restoreStock, setRestoreStock] = useState(true);
   const [filterStatus, setFilterStatus] = useState<'all' | 'completed' | 'open'>('all');
 
   const transactions = useLiveQuery(() =>
@@ -50,6 +48,7 @@ export default function TransactionHistory() {
     txId ? (txItemsMap?.[txId] ?? []) : [];
   const paymentMethods = useLiveQuery(() => db.paymentMethods.toArray());
   const storeSettings = useLiveQuery(() => db.storeSettings.toCollection().first());
+  const users = useLiveQuery(() => db.users.toArray());
 
   // Auto-open detail if txId is in URL
   const txIdParam = searchParams.get('txId');
@@ -65,6 +64,9 @@ export default function TransactionHistory() {
 
   const getPaymentName = (pmId: number) =>
     paymentMethods?.find(pm => pm.id === pmId)?.name || 'Tunai';
+
+  const getUserName = (userId?: number) =>
+    userId ? users?.find(u => u.id === userId)?.name || 'Unknown' : 'Unknown';
 
   const filtered = transactions?.filter(tx => {
     // Status filter
@@ -116,29 +118,6 @@ export default function TransactionHistory() {
   const clearDateFilter = () => {
     setDateFrom(undefined);
     setDateTo(undefined);
-  };
-
-  const handleDeleteTransaction = async () => {
-    if (!selectedTx?.id) return;
-    try {
-      if (restoreStock) {
-        const items = getTxItems(selectedTx.id);
-        for (const item of items) {
-          const product = await db.products.get(item.productId);
-          if (product) {
-            await db.products.update(item.productId, { stock: product.stock + item.quantity });
-          }
-        }
-      }
-      await db.transactionItems.where('transactionId').equals(selectedTx.id).delete();
-      await db.transactions.delete(selectedTx.id);
-      setDeleteDialogOpen(false);
-      setDetailOpen(false);
-      setSelectedTx(null);
-      toast.success('Transaksi berhasil dihapus');
-    } catch {
-      toast.error('Gagal menghapus transaksi');
-    }
   };
 
   const rp = (n: number) => `Rp ${n.toLocaleString('id-ID')}`;
@@ -343,6 +322,10 @@ export default function TransactionHistory() {
                    <span className="text-muted-foreground">Pembayaran</span>
                    <span>{selectedTx.status === 'open' ? '-' : getPaymentName(selectedTx.paymentMethodId)}</span>
                  </div>
+                 <div className="flex justify-between text-xs">
+                   <span className="text-muted-foreground">Kasir</span>
+                   <span>👨‍💼 {getUserName(selectedTx.userId)}</span>
+                 </div>
                  {selectedTx.customerName && (
                    <div className="flex justify-between text-xs">
                      <span className="text-muted-foreground">Pelanggan</span>
@@ -428,15 +411,6 @@ export default function TransactionHistory() {
                   Lihat & Cetak Struk
                 </Button>
               )}
-
-              <Button
-                variant="outline"
-                className="w-full h-11 text-destructive border-destructive/30 hover:bg-destructive/5"
-                onClick={() => { setRestoreStock(true); setDeleteDialogOpen(true); }}
-              >
-                <Trash2 className="w-4 h-4 mr-2" />
-                Hapus Transaksi
-              </Button>
             </div>
           )}
         </SheetContent>
@@ -451,38 +425,9 @@ export default function TransactionHistory() {
           items={getTxItems(selectedTx.id)}
           storeSettings={storeSettings}
           paymentMethodName={getPaymentName(selectedTx.paymentMethodId)}
+          userName={getUserName(selectedTx.userId)}
         />
       )}
-
-      {/* Delete Confirmation */}
-      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <AlertDialogContent className="max-w-[90vw] rounded-xl">
-          <AlertDialogHeader>
-            <AlertDialogTitle>Hapus Transaksi?</AlertDialogTitle>
-            <AlertDialogDescription asChild>
-              <div className="space-y-3">
-                <p>Transaksi <span className="font-mono font-semibold">{selectedTx?.receiptNumber}</span> senilai <span className="font-semibold">Rp {selectedTx?.total.toLocaleString('id-ID')}</span> akan dihapus permanen.</p>
-                <div className="flex items-center gap-2">
-                  <Checkbox
-                    id="restore-stock"
-                    checked={restoreStock}
-                    onCheckedChange={(checked) => setRestoreStock(checked === true)}
-                  />
-                  <label htmlFor="restore-stock" className="text-sm cursor-pointer">
-                    Kembalikan stok produk
-                  </label>
-                </div>
-              </div>
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Batal</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDeleteTransaction} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
-              Hapus
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </div>
   );
 }
