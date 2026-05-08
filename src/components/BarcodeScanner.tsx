@@ -23,6 +23,16 @@ export default function BarcodeScanner({ open, onClose, onScan }: BarcodeScanner
 
     const startScanner = async () => {
       try {
+        const cameras = await Html5Qrcode.getCameras();
+        if (!cameras?.length) {
+          toast.error('Kamera tidak ditemukan.');
+          onClose();
+          return;
+        }
+
+        const environmentCamera = cameras.find((camera) => /back|rear|environment/i.test(camera.label));
+        const cameraId = environmentCamera?.id ?? cameras[0].id;
+
         const scanner = new Html5Qrcode(scannerId, {
           formatsToSupport: [
             Html5QrcodeSupportedFormats.EAN_13,
@@ -42,7 +52,7 @@ export default function BarcodeScanner({ open, onClose, onScan }: BarcodeScanner
         setScanning(true);
 
         await scanner.start(
-          { facingMode: 'environment' },
+          cameraId,
           {
             fps: 10,
             qrbox: { width: 250, height: 150 },
@@ -62,7 +72,7 @@ export default function BarcodeScanner({ open, onClose, onScan }: BarcodeScanner
       } catch (err: unknown) {
         console.error('Scanner error:', err);
         const errorMessage = err instanceof Error ? err.toString() : String(err);
-        if (errorMessage.includes('NotAllowedError')) {
+        if (errorMessage.includes('NotAllowedError') || errorMessage.includes('PermissionDeniedError')) {
           toast.error('Izin kamera ditolak. Mohon izinkan akses kamera.');
         } else if (errorMessage.includes('NotFoundError')) {
           toast.error('Kamera tidak ditemukan.');
@@ -81,15 +91,18 @@ export default function BarcodeScanner({ open, onClose, onScan }: BarcodeScanner
   }, [open]);
 
   const handleStop = async () => {
-    if (scannerRef.current && scanning) {
+    if (scannerRef.current) {
       try {
         await scannerRef.current.stop();
-        scannerRef.current = null;
+        await scannerRef.current.clear();
       } catch {
         // Ignore errors when stopping scanner
       }
+      scannerRef.current = null;
     }
     setScanning(false);
+    setHasFlash(false);
+    setFlashOn(false);
   };
 
   const toggleFlash = async () => {
